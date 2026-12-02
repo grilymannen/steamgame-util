@@ -1,4 +1,5 @@
 import * as p from '@clack/prompts';
+import * as v from 'valibot';
 import { parse } from '@node-steam/vdf';
 import { readdirSync, readFileSync } from 'node:fs';
 import { platform } from "node:os";
@@ -9,18 +10,38 @@ interface PromptOption {
   label: string;
 }
 
+
+const VDFSchema = v.object({
+  libraryfolders: v.record(
+    v.string(),
+    v.object({
+      path: v.pipe(v.string(), v.nonEmpty()),
+      apps: v.record(v.string(), v.number()),
+    })
+  ),
+});
+
+type SteamLibrary = v.InferOutput<typeof VDFSchema>
+
 const defaultwin32path = 'C:\\Program Files (x86)\\Steam'
 const libpath = defaultwin32path + "\\steamapps\\"
-const a = 'libraryfolders.vdf'
+const libconst = 'libraryfolders.vdf'
 
 const iswindows = platform() === "win32";
-
 
 const toOptions = (value: string): PromptOption => ({
   value, label: value
 })
 
-console.log(path.resolve('..'))
+function handleCancel(value: string | typeof p.CANCEL_SYMBOL) {
+  try {
+    v.parse(v.string(), value)
+  } catch (err) {
+    p.cancel(err.message)
+    process.exit(0)
+  }
+}
+
 p.intro('Steam game utility')
 
 if (!iswindows) {// Currently only works for windows, remove when posix is compatible
@@ -28,7 +49,7 @@ if (!iswindows) {// Currently only works for windows, remove when posix is compa
   process.exit(0)
 }
 
-const alldirs = readdirSync('..')
+const alldirs = readdirSync(path.resolve('..'))
   .filter(i => !i.includes('.'))
   .map(toOptions);
 
@@ -36,6 +57,8 @@ const selecteddir = await p.select({
   message: "Select directory",
   options: alldirs
 });
+
+handleCancel(selecteddir)
 
 const allfiles = readdirSync(`../${String(selecteddir)}`)
   .filter(i => i.includes('.'))
@@ -46,8 +69,7 @@ const selectedfile = await p.select({
   options: allfiles
 })
 
-
-const vdf = parse(readFileSync(libpath + a, { encoding: 'utf-8' }))
+const vdf = v.parse(VDFSchema, parse(readFileSync(libpath + libconst, { encoding: 'utf-8' })))
 const folders = Object.values(vdf.libraryfolders)
 
 let selectedpath
@@ -55,7 +77,7 @@ switch (folders.length) {
   case 0:
     break;
   case 1:
-    p
+    selectedpath = folders[0].path
     break;
   case 2:
   case 3:
