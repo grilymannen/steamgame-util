@@ -1,9 +1,16 @@
+import * as path from 'node:path';
+import { cwd } from 'node:process';
+import { platform } from "node:os";
+import {
+  copyFileSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+} from 'node:fs';
+
 import * as p from '@clack/prompts';
 import * as v from 'valibot';
 import { parse } from '@node-steam/vdf';
-import { readdirSync, readFileSync } from 'node:fs';
-import { platform } from "node:os";
-import * as path from 'node:path'
 
 interface PromptOption {
   value: string;
@@ -23,9 +30,9 @@ const VDFSchema = v.object({
 
 type SteamLibrary = v.InferOutput<typeof VDFSchema>
 
-const defaultwin32path = 'C:\\Program Files (x86)\\Steam'
-const libpath = defaultwin32path + "\\steamapps\\"
-const libconst = 'libraryfolders.vdf'
+const defaultwin32path = String.raw`C:\Program Files (x86)\Steam`
+const libpath = path.join(defaultwin32path, "steamapps")
+const libfoldersfile = 'libraryfolders.vdf'
 
 const iswindows = platform() === "win32";
 
@@ -34,12 +41,11 @@ const toOptions = (value: string): PromptOption => ({
 })
 
 function handleCancel(value: string | typeof p.CANCEL_SYMBOL) {
-  try {
-    v.parse(v.string(), value)
-  } catch (err) {
-    p.cancel(err.message)
+  if (p.isCancel(value)) {
+    p.cancel("Process canceled.")
     process.exit(0)
   }
+  return value;
 }
 
 p.intro('Steam game utility')
@@ -48,19 +54,16 @@ if (!iswindows) {// Currently only works for windows, remove when posix is compa
   p.cancel('This utility currently supports Windows only')
   process.exit(0)
 }
-
 const alldirs = readdirSync(path.resolve('..'))
   .filter(i => !i.includes('.'))
   .map(toOptions);
 
-const selecteddir = await p.select({
+const selecteddir = handleCancel(await p.select({
   message: "Select directory",
   options: alldirs
-});
+}))
 
-handleCancel(selecteddir)
-
-const allfiles = readdirSync(`../${String(selecteddir)}`)
+const allfiles = readdirSync(path.join('..', selecteddir))
   .filter(i => i.includes('.'))
   .map(toOptions);
 
@@ -69,40 +72,76 @@ const selectedfile = await p.select({
   options: allfiles
 })
 
-const vdf = v.parse(VDFSchema, parse(readFileSync(libpath + libconst, { encoding: 'utf-8' })))
+handleCancel(selectedfile)
+
+const vdf = v.parse(VDFSchema, parse(readFileSync(path.join(libpath, libfoldersfile), { encoding: 'utf-8' })))
 const folders = Object.values(vdf.libraryfolders)
 
-let selectedpath
+let selectedpath;
 switch (folders.length) {
   case 0:
+    selectedpath = handleCancel(await p.text({
+      message: "No Steam libraries found. Enter the path to libraryfolders.vdf:"
+    }))
     break;
   case 1:
-    selectedpath = folders[0].path
+    selectedpath = handleCancel(folders[0]!.path)
     break;
-  case 2:
-  case 3:
-    selectedpath = await p.select({
-      message: "Found multiple libraries, select the library where you want to search for games",
+  default:
+    selectedpath = handleCancel(await p.select({
+      message: "Found multiple libraries, select the directory where you want to search for games",
       options: folders.map((i) => toOptions(i.path))
-    })
+    }))
+    
     break;
 }
 const allgames = readdirSync(path.join(selectedpath, "steamapps", "common")).map(toOptions)
 
-const selectedgame = await p.autocomplete({
+const selectedgame = handleCancel(await p.autocomplete({
   message: "Select game",
   options: allgames
-})
+}))
 
 const usesubfolder = await p.confirm({
-  message: "Subfolder?"
+  message: "Subfolder?",
+  initialValue: false,
+  vertical: true
 })
 
 let sf = "";
 if (usesubfolder) {
-  sf = await p.text({
+  sf = handleCancel(await p.text({
     message: "Type path to subfolder"
-  }) 
+  })) 
 }
-console.log(path.join(selectedpath, selectedgame, sf))
+const targetpathfull = path.join(selectedpath, "steamapps/common", selectedgame, sf)
+const target = {
+  path: targetpathfull,
+  exists: existsSync(targetpathfull),
+}
+
+const file = path.join(cwd(), path.resolve()) // Fix
+console.log(`Target: "${target.path}" ${target.exists ? "" : "does not"} exist`) // Remove later
+
+
+
+await p.tasks([// Examples, remove later
+  {
+    title: "First task",
+    task: async () => {
+      console.log("Starting first task...");
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      console.log("First task completed!");
+    }
+  },
+  {
+    title: "Second task",
+    task: async () => {
+      console.log("Starting second task...");
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      console.log("Second task completed!");
+    }
+  }
+]);
+
 p.outro("Done");
