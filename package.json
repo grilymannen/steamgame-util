@@ -20,6 +20,7 @@
   "type": "module",
   "dependencies": {
     "@clack/prompts": "^1.9.0",
+    "@node-steam/vdf": "^2.2.0",
     "commander": "^15.1.0"
   },
   "devDependencies": {
