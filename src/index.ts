@@ -31,7 +31,8 @@ const VDFSchema = v.object({
 type SteamLibrary = v.InferOutput<typeof VDFSchema>
 
 const defaultwin32path = String.raw`C:\Program Files (x86)\Steam`
-const libpath = path.join(defaultwin32path, "steamapps")
+const steampaths = ["steamapps", "common"] as const
+const libpath = path.join(defaultwin32path, steampaths[0])
 const libfoldersfile = 'libraryfolders.vdf'
 
 const iswindows = platform() === "win32";
@@ -95,7 +96,7 @@ switch (folders.length) {
     
     break;
 }
-const allgames = readdirSync(path.join(selectedpath, "steamapps", "common")).map(toOptions)
+const allgames = readdirSync(path.join(selectedpath, ...steampaths)).map(toOptions)
 
 const selectedgame = handleCancel(await p.autocomplete({
   message: "Select game",
@@ -114,7 +115,7 @@ if (usesubfolder) {
     message: "Type path to subfolder"
   })) 
 }
-const targetpathfull = path.join(selectedpath, "steamapps/common", selectedgame, sf)
+const targetpathfull = path.join(selectedpath, ...steampaths, selectedgame, sf)
 const target = {
   path: targetpathfull,
   exists: existsSync(targetpathfull),
