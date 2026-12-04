@@ -55,25 +55,19 @@ if (!iswindows) {// Currently only works for windows, remove when posix is compa
   p.cancel('This utility currently supports Windows only')
   process.exit(0)
 }
-const alldirs = readdirSync(path.resolve('..'))
-  .filter(i => !i.includes('.'))
-  .map(toOptions);
 
-const selecteddir = handleCancel(await p.select({
-  message: "Select directory",
-  options: alldirs
-}))
-
-const allfiles = readdirSync(path.join('..', selecteddir))
-  .filter(i => i.includes('.'))
-  .map(toOptions);
-
-const selectedfile = await p.select({
-  message: "Select file",
-  options: allfiles
+const prompt = await p.group({
+  directory: () => p.path({
+    message: "Select your directory",
+    directory: true
+  }),
+  file: ({ results }) => p.select({
+    message: "Select file to copy",
+    options: readdirSync(results.directory ?? cwd(), { withFileTypes: true })
+      .filter(d => d.isFile())
+      .map(d => toOptions(d.name))
+  })
 })
-
-handleCancel(selectedfile)
 
 const vdf = v.parse(VDFSchema, parse(readFileSync(path.join(libpath, libfoldersfile), { encoding: 'utf-8' })))
 const folders = Object.values(vdf.libraryfolders)
@@ -105,7 +99,6 @@ const selectedgame = handleCancel(await p.autocomplete({
 
 const usesubfolder = await p.confirm({
   message: "Subfolder?",
-  initialValue: false,
   vertical: true
 })
 
@@ -120,10 +113,12 @@ const target = {
   path: targetpathfull,
   exists: existsSync(targetpathfull),
 }
-
-const file = path.join(cwd(), path.resolve()) // Fix
-console.log(`Target: "${target.path}" ${target.exists ? "" : "does not"} exist`) // Remove later
-
+const sourcepathfull = path.join(prompt.directory, prompt.file)
+const source = {
+  path: sourcepathfull,
+  exists: existsSync(targetpathfull)
+};
+[target, source].forEach(i => console.log(`Directory: "${i.path}" ${i.exists ? "" : "does not "}exist`));
 
 
 await p.tasks([// Examples, remove later
